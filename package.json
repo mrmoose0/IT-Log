@@ -1,0 +1,35 @@
+{
+  "name": "registra-attivita",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Applicazione web per la registrazione e analisi delle attività IT giornaliere",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "server": "tsx watch server/index.ts",
+    "client": "vite",
+    "build": "vite build",
+    "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/index.mjs",
+    "build:all": "npm run build && npm run build:server",
+    "start": "tsx server/index.ts",
+    "start:prod": "node dist-server/index.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "lucide-react": "^1.91.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/express": "^5.0.6",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3"
+  }
+}
