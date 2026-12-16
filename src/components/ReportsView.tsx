@@ -22,6 +22,7 @@ import {
 } from '../utils/dateUtils';
 import { CategoryIcon } from '../utils/icons';
 import { exportActivitiesToCSV } from '../utils/exportUtils';
+import { DatePickerDropdown } from './DatePickerDropdown';
 
 interface ReportsViewProps {
   activities: Activity[];
@@ -307,22 +308,35 @@ export function ReportsView({ activities, categories }: ReportsViewProps) {
         </div>
 
         {datePreset === 'custom' && (
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
             <span className="text-xs font-medium text-slate-500">Dal:</span>
-            <input
-              type="date"
-              value={customStart}
-              onChange={(e) => setCustomStart(e.target.value)}
-              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs"
-            />
+            <div className="w-44">
+              <DatePickerDropdown
+                value={customStart}
+                rangeStart={customStart}
+                rangeEnd={customEnd}
+                placeholder="Data inizio"
+                allowClear
+                compact
+                onChange={(val) => {
+                  setCustomStart(val);
+                  if (val && customEnd && customEnd < val) setCustomEnd(val);
+                }}
+              />
+            </div>
             <span className="text-xs font-medium text-slate-500">Al:</span>
-            <input
-              type="date"
-              value={customEnd}
-              min={customStart || undefined}
-              onChange={(e) => setCustomEnd(e.target.value)}
-              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs"
-            />
+            <div className="w-44">
+              <DatePickerDropdown
+                value={customEnd}
+                minDate={customStart || undefined}
+                rangeStart={customStart}
+                rangeEnd={customEnd}
+                placeholder="Data fine"
+                allowClear
+                compact
+                onChange={(val) => setCustomEnd(val)}
+              />
+            </div>
           </div>
         )}
       </div>

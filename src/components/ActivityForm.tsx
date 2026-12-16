@@ -20,6 +20,7 @@ import {
   getTodayISO,
 } from '../utils/dateUtils';
 import { CategoryIcon } from '../utils/icons';
+import { DatePickerDropdown } from './DatePickerDropdown';
 
 interface ActivityFormProps {
   categories: Category[];
@@ -384,15 +385,15 @@ export function ActivityForm({
 
         {!isRange ? (
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => {
-                setStartDate(e.target.value);
-                setEndDate(e.target.value);
-              }}
-              className="flex-1 min-w-[155px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-            />
+            <div className="flex-1 min-w-[180px]">
+              <DatePickerDropdown
+                value={startDate}
+                onChange={(val) => {
+                  setStartDate(val);
+                  setEndDate(val);
+                }}
+              />
+            </div>
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -400,7 +401,7 @@ export function ActivityForm({
                   setStartDate(today);
                   setEndDate(today);
                 }}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
+                className={`px-2.5 py-2 rounded-lg text-xs font-medium border cursor-pointer ${
                   startDate === today
                     ? 'bg-indigo-50 border-indigo-200 text-indigo-700 dark:bg-indigo-950/60 dark:border-indigo-800 dark:text-indigo-300'
                     : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
@@ -415,7 +416,7 @@ export function ActivityForm({
                   setStartDate(y);
                   setEndDate(y);
                 }}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
+                className={`px-2.5 py-2 rounded-lg text-xs font-medium border cursor-pointer ${
                   startDate === addDaysISO(today, -1)
                     ? 'bg-indigo-50 border-indigo-200 text-indigo-700 dark:bg-indigo-950/60 dark:border-indigo-800 dark:text-indigo-300'
                     : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
@@ -427,32 +428,32 @@ export function ActivityForm({
           </div>
         ) : (
           <div className="space-y-2.5">
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                   Dal
                 </label>
-                <input
-                  type="date"
+                <DatePickerDropdown
                   value={startDate}
-                  onChange={(e) => {
-                    const val = e.target.value;
+                  rangeStart={startDate}
+                  rangeEnd={endDate}
+                  onChange={(val) => {
                     setStartDate(val);
                     if (endDate < val) setEndDate(val);
                   }}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
               <div>
                 <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                   Al
                 </label>
-                <input
-                  type="date"
-                  min={startDate}
+                <DatePickerDropdown
                   value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none"
+                  minDate={startDate}
+                  rangeStart={startDate}
+                  rangeEnd={endDate}
+                  align="right"
+                  onChange={(val) => setEndDate(val)}
                 />
               </div>
             </div>
