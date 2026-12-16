@@ -2,10 +2,9 @@ import { useEffect, useState } from 'react';
 import { Check, Pause, Play, RotateCcw, Timer } from 'lucide-react';
 
 interface TimerWidgetProps {
+  userId: string;
   onApplyDuration: (hours: number) => void;
 }
-
-const STORAGE_KEY = 'itlog_timer_state_v1';
 
 interface StoredTimer {
   running: boolean;
@@ -13,9 +12,13 @@ interface StoredTimer {
   startedAt: number | null;
 }
 
-function loadStoredTimer(): StoredTimer {
+function getStorageKey(userId: string) {
+  return `itlog_timer_state_${userId}`;
+}
+
+function loadStoredTimer(userId: string): StoredTimer {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(getStorageKey(userId));
     if (!raw) return { running: false, accumulatedMs: 0, startedAt: null };
     return JSON.parse(raw) as StoredTimer;
   } catch {
@@ -23,13 +26,17 @@ function loadStoredTimer(): StoredTimer {
   }
 }
 
-export function TimerWidget({ onApplyDuration }: TimerWidgetProps) {
-  const [timer, setTimer] = useState<StoredTimer>(loadStoredTimer);
+export function TimerWidget({ userId, onApplyDuration }: TimerWidgetProps) {
+  const [timer, setTimer] = useState<StoredTimer>(() => loadStoredTimer(userId));
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(timer));
-  }, [timer]);
+    setTimer(loadStoredTimer(userId));
+  }, [userId]);
+
+  useEffect(() => {
+    localStorage.setItem(getStorageKey(userId), JSON.stringify(timer));
+  }, [timer, userId]);
 
   useEffect(() => {
     if (!timer.running) return;

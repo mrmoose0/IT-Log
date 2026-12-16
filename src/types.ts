@@ -55,3 +55,27 @@ export interface DatabaseSchema {
   settings: AppSettings;
   isDemoData?: boolean;
 }
+
+export type AuthProvider = 'local' | 'google' | 'microsoft';
+
+export interface PublicUser {
+  id: string;
+  username: string;
+  email: string;
+  displayName: string;
+  avatarUrl?: string;
+  providers: AuthProvider[];
+  hasPassword: boolean;
+  createdAt: string;
+  lastLoginAt: string;
+}
+
+export interface AuthProvidersStatus {
+  google: boolean;
+  microsoft: boolean;
+}
+
+export interface AuthMeResponse {
+  user: PublicUser | null;
+  providers: AuthProvidersStatus;
+}

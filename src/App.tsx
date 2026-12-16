@@ -1,17 +1,27 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Calendar as CalendarIcon,
+  ChevronDown,
   ClipboardList,
   Layers,
+  LogOut,
   MonitorCheck,
   Moon,
   Settings,
   Sun,
+  User as UserIcon,
   X,
 } from 'lucide-react';
 import { api } from './api';
-import type { Activity, AppSettings, Category, DatabaseSchema } from './types';
+import type {
+  Activity,
+  AppSettings,
+  AuthProvidersStatus,
+  Category,
+  DatabaseSchema,
+  PublicUser,
+} from './types';
 import {
   formatDurationIT,
   getActivityHoursInRange,
@@ -25,12 +35,33 @@ import { CalendarView } from './components/CalendarView';
 import { CategoryModal } from './components/CategoryModal';
 import { SettingsModal } from './components/SettingsModal';
 import { TimerWidget } from './components/TimerWidget';
+import { AuthPage } from './components/AuthPage';
+import { ProfileModal } from './components/ProfileModal';
 
 type ActiveTab = 'registro' | 'report' | 'calendario';
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return name.slice(0, 2).toUpperCase() || 'UT';
+}
+
 export function App() {
+  const [user, setUser] = useState<PublicUser | null>(null);
+  const [providers, setProviders] = useState<AuthProvidersStatus>({
+    google: false,
+    microsoft: false,
+  });
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authInitialError, setAuthInitialError] = useState<string | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('authError');
+  });
+
   const [db, setDb] = useState<DatabaseSchema | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>('registro');
 
@@ -42,6 +73,10 @@ export function App() {
 
   const [showCategoriesModal, setShowCategoriesModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     return localStorage.getItem('itlog_theme') === 'dark';
   });
@@ -51,21 +86,87 @@ export function App() {
     localStorage.setItem('itlog_theme', darkMode ? 'dark' : 'light');
   }, [darkMode]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('authError')) {
+      params.delete('authError');
+      const nextUrl =
+        window.location.pathname + (params.toString() ? `?${params.toString()}` : '');
+      window.history.replaceState({}, '', nextUrl);
+    }
+  }, []);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   const fetchData = useCallback(async () => {
+    setLoading(true);
     try {
       setLoadError(null);
       const data = await api.getData();
       setDb(data);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Impossibile caricare i dati.');
+      const msg = err instanceof Error ? err.message : 'Impossibile caricare i dati.';
+      if (msg.toLowerCase().includes('accesso richiesto')) {
+        setUser(null);
+        setDb(null);
+      } else {
+        setLoadError(msg);
+      }
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchData();
+    let active = true;
+    api
+      .getAuthMe()
+      .then((res) => {
+        if (!active) return;
+        setProviders(res.providers);
+        setUser(res.user);
+        setAuthChecked(true);
+        if (res.user) {
+          fetchData();
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuthChecked(true);
+      });
+    return () => {
+      active = false;
+    };
   }, [fetchData]);
+
+  const handleAuthSuccess = (loggedUser: PublicUser) => {
+    setAuthInitialError(null);
+    setUser(loggedUser);
+    setActiveTab('registro');
+    setEditingActivity(null);
+    setFormPrefill(null);
+    fetchData();
+  };
+
+  const handleLogout = async () => {
+    setUserMenuOpen(false);
+    await api.logout().catch(() => undefined);
+    setUser(null);
+    setDb(null);
+    setEditingActivity(null);
+    setFormPrefill(null);
+    setShowCategoriesModal(false);
+    setShowSettingsModal(false);
+    setShowProfileModal(false);
+  };
 
   const today = getTodayISO();
   const weekRange = useMemo(() => getPresetRange('this_week'), []);
@@ -179,7 +280,27 @@ export function App() {
     setDb(next);
   };
 
-  if (loading) {
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 text-sm">
+        Verifica sessione...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <AuthPage
+        providers={providers}
+        initialError={authInitialError}
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((v) => !v)}
+        onSuccess={handleAuthSuccess}
+      />
+    );
+  }
+
+  if (loading && !db) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 text-sm">
         Caricamento registro attività...
@@ -268,8 +389,9 @@ export function App() {
 
           {/* Right Tools */}
           <div className="flex items-center gap-2">
-            <div className="hidden md:block">
+            <div className="hidden lg:block">
               <TimerWidget
+                userId={user.id}
                 onApplyDuration={(hrs) => {
                   setFormPrefill({ durationHours: hrs, date: today });
                   setActiveTab('registro');
@@ -303,6 +425,63 @@ export function App() {
             >
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
+
+            {/* User Menu */}
+            <div className="relative" ref={userMenuRef}>
+              <button
+                type="button"
+                onClick={() => setUserMenuOpen((o) => !o)}
+                className="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                {user.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.displayName}
+                    className="w-6 h-6 rounded-lg object-cover"
+                  />
+                ) : (
+                  <span className="w-6 h-6 rounded-lg bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center">
+                    {getInitials(user.displayName)}
+                  </span>
+                )}
+                <span className="hidden sm:inline text-xs font-semibold text-slate-700 dark:text-slate-200 max-w-[110px] truncate">
+                  {user.displayName}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              </button>
+
+              {userMenuOpen && (
+                <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl py-2 z-50">
+                  <div className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-800">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      {user.displayName}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {user.email}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      setShowProfileModal(true);
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+                  >
+                    <UserIcon className="w-3.5 h-3.5 text-indigo-500" />
+                    Profilo e password
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center gap-2 cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    Esci
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>
@@ -377,8 +556,9 @@ export function App() {
                     Registra un intervento singolo o multi-giorno
                   </p>
                 </div>
-                <div className="md:hidden">
+                <div className="lg:hidden">
                   <TimerWidget
+                    userId={user.id}
                     onApplyDuration={(hrs) =>
                       setFormPrefill({ durationHours: hrs, date: today })
                     }
@@ -483,6 +663,15 @@ export function App() {
           onClearAll={handleClearDemo}
           onResetDemo={handleResetDemo}
           onClose={() => setShowSettingsModal(false)}
+        />
+      )}
+
+      {/* Profile Modal */}
+      {showProfileModal && (
+        <ProfileModal
+          user={user}
+          onUpdated={(updated) => setUser(updated)}
+          onClose={() => setShowProfileModal(false)}
         />
       )}
     </div>

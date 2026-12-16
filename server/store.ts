@@ -1,12 +1,36 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import type { Activity, Category, DatabaseSchema } from '../src/types.ts';
+import type { Activity, AuthProvider, Category, DatabaseSchema, PublicUser } from '../src/types.ts';
 
 const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
   : path.resolve(process.cwd(), 'data');
-const DATA_FILE = path.join(DATA_DIR, 'activities.json');
+const LEGACY_DATA_FILE = path.join(DATA_DIR, 'activities.json');
+const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
+const WORKSPACES_DIR = path.join(DATA_DIR, 'workspaces');
+
+export interface StoredUser {
+  id: string;
+  username: string;
+  email: string;
+  displayName: string;
+  avatarUrl?: string;
+  providers: AuthProvider[];
+  passwordHash?: string;
+  googleId?: string;
+  microsoftId?: string;
+  createdAt: string;
+  lastLoginAt: string;
+}
+
+export interface SessionRecord {
+  token: string;
+  userId: string;
+  createdAt: number;
+  expiresAt: number;
+}
 
 function formatDateLocal(date: Date): string {
   const y = date.getFullYear();
@@ -217,34 +241,155 @@ export function createSeedData(): DatabaseSchema {
   };
 }
 
-export function ensureDb(): DatabaseSchema {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(DATA_FILE)) {
-    const seed = createSeedData();
-    fs.writeFileSync(DATA_FILE, JSON.stringify(seed, null, 2), 'utf-8');
-    return seed;
-  }
-  try {
-    const raw = fs.readFileSync(DATA_FILE, 'utf-8');
-    const parsed = JSON.parse(raw) as DatabaseSchema;
-    if (!Array.isArray(parsed.categories) || !Array.isArray(parsed.activities)) {
-      throw new Error('Schema non valido');
-    }
-    return parsed;
-  } catch {
-    const seed = createSeedData();
-    fs.writeFileSync(DATA_FILE, JSON.stringify(seed, null, 2), 'utf-8');
-    return seed;
+function ensureDir(dir: string): void {
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
   }
 }
 
-export function saveDb(data: DatabaseSchema): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  const tmpFile = `${DATA_FILE}.tmp`;
+function writeJsonAtomic(filePath: string, data: unknown): void {
+  ensureDir(path.dirname(filePath));
+  const tmpFile = `${filePath}.${crypto.randomUUID().slice(0, 8)}.tmp`;
   fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), 'utf-8');
-  fs.renameSync(tmpFile, DATA_FILE);
+  fs.renameSync(tmpFile, filePath);
+}
+
+function readJsonSafe<T>(filePath: string, fallback: T): T {
+  if (!fs.existsSync(filePath)) return fallback;
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf-8')) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function ensureStorage(): void {
+  ensureDir(DATA_DIR);
+  ensureDir(WORKSPACES_DIR);
+}
+
+export function toPublicUser(user: StoredUser): PublicUser {
+  return {
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    displayName: user.displayName,
+    avatarUrl: user.avatarUrl,
+    providers: user.providers,
+    hasPassword: Boolean(user.passwordHash),
+    createdAt: user.createdAt,
+    lastLoginAt: user.lastLoginAt,
+  };
+}
+
+export function getUsers(): StoredUser[] {
+  ensureStorage();
+  const list = readJsonSafe<StoredUser[]>(USERS_FILE, []);
+  return Array.isArray(list) ? list : [];
+}
+
+export function saveUsers(users: StoredUser[]): void {
+  ensureStorage();
+  writeJsonAtomic(USERS_FILE, users);
+}
+
+export function findUserById(id: string): StoredUser | undefined {
+  return getUsers().find((u) => u.id === id);
+}
+
+export function findUserByEmail(email: string): StoredUser | undefined {
+  const normalized = email.trim().toLowerCase();
+  return getUsers().find((u) => u.email.toLowerCase() === normalized);
+}
+
+export function findUserByUsername(username: string): StoredUser | undefined {
+  const normalized = username.trim().toLowerCase();
+  return getUsers().find((u) => u.username.toLowerCase() === normalized);
+}
+
+export function findUserByOAuth(
+  provider: 'google' | 'microsoft',
+  providerId: string
+): StoredUser | undefined {
+  return getUsers().find((u) =>
+    provider === 'google' ? u.googleId === providerId : u.microsoftId === providerId
+  );
+}
+
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+function getSessions(): SessionRecord[] {
+  ensureStorage();
+  const now = Date.now();
+  const list = readJsonSafe<SessionRecord[]>(SESSIONS_FILE, []);
+  if (!Array.isArray(list)) return [];
+  return list.filter((s) => s.expiresAt > now);
+}
+
+export function createSession(userId: string): SessionRecord {
+  const sessions = getSessions();
+  const now = Date.now();
+  const session: SessionRecord = {
+    token: crypto.randomBytes(32).toString('hex'),
+    userId,
+    createdAt: now,
+    expiresAt: now + SESSION_TTL_MS,
+  };
+  sessions.push(session);
+  writeJsonAtomic(SESSIONS_FILE, sessions);
+  return session;
+}
+
+export function getSessionByToken(token: string): SessionRecord | undefined {
+  if (!token) return undefined;
+  return getSessions().find((s) => s.token === token);
+}
+
+export function deleteSession(token: string): void {
+  if (!token) return;
+  const sessions = getSessions().filter((s) => s.token !== token);
+  writeJsonAtomic(SESSIONS_FILE, sessions);
+}
+
+function getWorkspacePath(userId: string): string {
+  // Sanitize userId for safe filesystem filename
+  const safeId = userId.replace(/[^a-zA-Z0-9_-]/g, '');
+  return path.join(WORKSPACES_DIR, `${safeId}.json`);
+}
+
+export function getUserWorkspace(userId: string): DatabaseSchema {
+  ensureStorage();
+  const filePath = getWorkspacePath(userId);
+  if (!fs.existsSync(filePath)) {
+    // If legacy single-user file exists with real user data and this is the first workspace, migrate it once
+    const existingWorkspaces = fs.readdirSync(WORKSPACES_DIR).filter((f) => f.endsWith('.json'));
+    if (existingWorkspaces.length === 0 && fs.existsSync(LEGACY_DATA_FILE)) {
+      const legacy = readJsonSafe<DatabaseSchema | null>(LEGACY_DATA_FILE, null);
+      if (legacy && Array.isArray(legacy.categories) && Array.isArray(legacy.activities) && !legacy.isDemoData) {
+        writeJsonAtomic(filePath, legacy);
+        try {
+          fs.renameSync(LEGACY_DATA_FILE, path.join(DATA_DIR, 'activities.legacy-migrated.json'));
+        } catch {
+          // ignore rename failure
+        }
+        return legacy;
+      }
+    }
+    const seed = createSeedData();
+    writeJsonAtomic(filePath, seed);
+    return seed;
+  }
+
+  const parsed = readJsonSafe<DatabaseSchema | null>(filePath, null);
+  if (!parsed || !Array.isArray(parsed.categories) || !Array.isArray(parsed.activities)) {
+    const seed = createSeedData();
+    writeJsonAtomic(filePath, seed);
+    return seed;
+  }
+  return parsed;
+}
+
+export function saveUserWorkspace(userId: string, data: DatabaseSchema): void {
+  ensureStorage();
+  writeJsonAtomic(getWorkspacePath(userId), data);
 }

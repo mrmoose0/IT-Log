@@ -5,8 +5,10 @@ node_modules/
 dist/
 dist-server/
 
-# Local runtime data (activities & settings)
+# Local runtime data & secrets
 data/
+.env
+.env.local
 
 # Logs & OS files
 *.log

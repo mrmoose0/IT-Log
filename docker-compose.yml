@@ -13,6 +13,12 @@ services:
       - PORT=3001
       - DATA_DIR=/app/data
       - TZ=Europe/Rome
+      - APP_BASE_URL=${APP_BASE_URL:-http://localhost:3001}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - MICROSOFT_CLIENT_ID=${MICROSOFT_CLIENT_ID:-}
+      - MICROSOFT_CLIENT_SECRET=${MICROSOFT_CLIENT_SECRET:-}
+      - MICROSOFT_TENANT_ID=${MICROSOFT_TENANT_ID:-common}
     volumes:
       - it_log_data:/app/data
 

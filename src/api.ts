@@ -1,7 +1,15 @@
-import type { Activity, AppSettings, Category, DatabaseSchema } from './types';
+import type {
+  Activity,
+  AppSettings,
+  AuthMeResponse,
+  Category,
+  DatabaseSchema,
+  PublicUser,
+} from './types';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
+    credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     ...options,
   });
@@ -13,6 +21,40 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getAuthMe: () => request<AuthMeResponse>('/api/auth/me'),
+
+  register: (payload: {
+    username: string;
+    email: string;
+    displayName: string;
+    password: string;
+  }) =>
+    request<{ user: PublicUser }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  login: (payload: { identifier: string; password: string }) =>
+    request<{ user: PublicUser }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  logout: () =>
+    request<{ ok: boolean }>('/api/auth/logout', {
+      method: 'POST',
+    }),
+
+  updateProfile: (payload: {
+    displayName?: string;
+    currentPassword?: string;
+    newPassword?: string;
+  }) =>
+    request<{ user: PublicUser }>('/api/auth/profile', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
   getData: () => request<DatabaseSchema>('/api/data'),
 
   createActivity: (payload: Omit<Activity, 'id' | 'createdAt' | 'updatedAt'> | Omit<Activity, 'id' | 'createdAt' | 'updatedAt'>[]) =>
